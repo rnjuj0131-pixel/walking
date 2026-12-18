@@ -246,6 +246,76 @@
       outline-offset: 2px;
     }
 
+    .month-toggle {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      margin-top: 24px;
+      border: 2px solid #1d5fbf;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #1d5fbf;
+      font-size: 19px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .month-view {
+      margin-top: 16px;
+    }
+
+    .month-view[hidden] {
+      display: none;
+    }
+
+    .month-nav {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .month-nav-button {
+      flex: 1 1 0;
+      min-height: 52px;
+      border: 2px solid #1d5fbf;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #1d5fbf;
+      font-size: 18px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .month-nav-button:disabled {
+      border-color: #9a9a9a;
+      color: #595959;
+      background: #f0f0f0;
+      cursor: default;
+    }
+
+    .month-toggle:focus-visible,
+    .month-nav-button:focus-visible {
+      outline: 3px solid #1a1a1a;
+      outline-offset: 2px;
+    }
+
+    .month-title {
+      margin: 0 0 8px;
+      font-size: 22px;
+    }
+
+    .month-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      min-height: 48px;
+      padding: 6px 8px;
+      border-bottom: 1px solid #c8c8c8;
+    }
+
     .notice {
       margin: 32px 0 0;
       font-size: 16px;
@@ -304,6 +374,18 @@
       <h2>최근 7일 기록</h2>
       <p class="list-hint">날짜를 누르면 그날 걸음 수를 넣을 수 있어요.</p>
       <ul class="record-list" id="record-list"></ul>
+    </section>
+
+    <!-- 8. 월별 기록 보기 -->
+    <button class="month-toggle" id="month-toggle" type="button" aria-expanded="false" aria-controls="month-view">월별 기록 보기</button>
+    <section class="month-view" id="month-view" hidden>
+      <div class="month-nav">
+        <button class="month-nav-button" id="month-prev" type="button">◀ 이전 달</button>
+        <button class="month-nav-button" id="month-next" type="button">다음 달 ▶</button>
+      </div>
+      <h2 class="month-title" id="month-title"></h2>
+      <div class="summary" id="month-summary"></div>
+      <ul class="record-list" id="month-list"></ul>
     </section>
 
     <p class="notice">휴대폰 브라우저의 데이터를 지우면 기록도 사라질 수 있어요.</p>
@@ -404,6 +486,47 @@
       for (var i = 0; i < 7; i++) {
         var date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - daysSinceMonday + i);
         var steps = records[toDateKey(date)];
+        if (typeof steps === 'number' && isFinite(steps)) {
+          total += steps;
+          count += 1;
+        }
+      }
+      if (count === 0) {
+        return null;
+      }
+      return Math.floor(total / count);
+    }
+
+    // ---------- 월별 기록 ----------
+
+    // 한 달(month는 1~12)의 날짜별 기록을 최근 날짜가 위로 오게 돌려줍니다.
+    // 이번 달이면 오늘까지만 돌려줍니다. 기록이 없는 날은 steps가 null입니다.
+    // today를 매개변수로 받아서 날짜를 바꿔 가며 검사할 수 있습니다.
+    function getMonthDays(records, year, month, today) {
+      var lastDay = new Date(year, month, 0).getDate();
+      if (year === today.getFullYear() && month === today.getMonth() + 1) {
+        lastDay = today.getDate();
+      }
+      var days = [];
+      for (var d = lastDay; d >= 1; d--) {
+        var date = new Date(year, month - 1, d);
+        var steps = records[toDateKey(date)];
+        days.push({
+          date: date,
+          steps: (typeof steps === 'number' && isFinite(steps)) ? steps : null
+        });
+      }
+      return days;
+    }
+
+    // 한 달의 하루 평균 걸음 수를 돌려줍니다. (소수점 아래는 버림)
+    // 그달 기록이 없으면 null을 돌려줍니다.
+    function getMonthAverage(records, year, month) {
+      var lastDay = new Date(year, month, 0).getDate();
+      var total = 0;
+      var count = 0;
+      for (var d = 1; d <= lastDay; d++) {
+        var steps = records[toDateKey(new Date(year, month - 1, d))];
         if (typeof steps === 'number' && isFinite(steps)) {
           total += steps;
           count += 1;
@@ -526,6 +649,7 @@
       renderDeleteButton(today);
       renderSummary(today);
       renderRecentList(today);
+      renderMonthView(today);
     }
 
     // 골라 둔 지난 날짜. null이면 오늘입니다.
@@ -590,6 +714,66 @@
       summary.appendChild(value);
     }
 
+    // 목록 오른쪽의 "8,000보 ✅" 자리를 만듭니다. 기록이 없으면 빈칸입니다.
+    function makeStepsText(steps) {
+      var stepsText = document.createElement('span');
+      stepsText.className = 'record-steps';
+      if (steps !== null) {
+        stepsText.textContent = formatNumber(steps) + '보';
+        if (steps >= DAILY_GOAL) {
+          var mark = document.createElement('span');
+          mark.setAttribute('role', 'img');
+          mark.setAttribute('aria-label', '목표 달성');
+          mark.textContent = ' ✅';
+          stepsText.appendChild(mark);
+        }
+      }
+      return stepsText;
+    }
+
+    var monthToggle = document.getElementById('month-toggle');
+    var monthView = document.getElementById('month-view');
+    var monthPrev = document.getElementById('month-prev');
+    var monthNext = document.getElementById('month-next');
+    var monthTitle = document.getElementById('month-title');
+    var monthSummary = document.getElementById('month-summary');
+    var monthList = document.getElementById('month-list');
+    // 보고 있는 달 (month는 1~12)
+    var viewYear = null;
+    var viewMonth = null;
+
+    // 월별 기록을 다시 그립니다. (열려 있을 때만)
+    function renderMonthView(today) {
+      if (monthView.hidden) {
+        return;
+      }
+      var records = loadRecords() || {};
+      monthTitle.textContent = viewYear + '년 ' + viewMonth + '월';
+
+      var average = getMonthAverage(records, viewYear, viewMonth);
+      monthSummary.textContent = '';
+      monthSummary.appendChild(document.createTextNode(viewMonth + '월 하루 평균 '));
+      var value = document.createElement('strong');
+      value.className = 'summary-value';
+      value.textContent = average === null ? '아직 기록 없음' : formatNumber(average) + '보';
+      monthSummary.appendChild(value);
+
+      monthList.textContent = '';
+      getMonthDays(records, viewYear, viewMonth, today).forEach(function (day) {
+        var item = document.createElement('li');
+        item.className = 'month-item';
+        var dateText = document.createElement('span');
+        dateText.textContent = formatKoreanDate(day.date);
+        item.appendChild(dateText);
+        item.appendChild(makeStepsText(day.steps));
+        monthList.appendChild(item);
+      });
+
+      // 이번 달보다 뒤의 달로는 넘어갈 수 없습니다.
+      monthNext.disabled = viewYear > today.getFullYear() ||
+        (viewYear === today.getFullYear() && viewMonth >= today.getMonth() + 1);
+    }
+
     // 최근 7일 목록을 다시 그립니다.
     function renderRecentList(today) {
       var records = loadRecords() || {};
@@ -613,18 +797,7 @@
         var dateText = document.createElement('span');
         dateText.textContent = formatKoreanDate(day.date);
 
-        var stepsText = document.createElement('span');
-        stepsText.className = 'record-steps';
-        if (day.steps !== null) {
-          stepsText.textContent = formatNumber(day.steps) + '보';
-          if (day.steps >= DAILY_GOAL) {
-            var mark = document.createElement('span');
-            mark.setAttribute('role', 'img');
-            mark.setAttribute('aria-label', '목표 달성');
-            mark.textContent = ' ✅';
-            stepsText.appendChild(mark);
-          }
-        }
+        var stepsText = makeStepsText(day.steps);
 
         row.appendChild(dateText);
         row.appendChild(stepsText);
@@ -717,6 +890,38 @@
     deleteNo.addEventListener('click', function () {
       hideDeleteConfirm();
       deleteButton.focus();
+    });
+
+    monthToggle.addEventListener('click', function () {
+      var today = new Date();
+      var open = monthView.hidden;
+      monthView.hidden = !open;
+      monthToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      monthToggle.textContent = open ? '월별 기록 닫기' : '월별 기록 보기';
+      if (open) {
+        // 열 때는 이번 달부터 보여 줍니다.
+        viewYear = today.getFullYear();
+        viewMonth = today.getMonth() + 1;
+        renderMonthView(today);
+      }
+    });
+
+    monthPrev.addEventListener('click', function () {
+      viewMonth -= 1;
+      if (viewMonth < 1) {
+        viewMonth = 12;
+        viewYear -= 1;
+      }
+      renderMonthView(new Date());
+    });
+
+    monthNext.addEventListener('click', function () {
+      viewMonth += 1;
+      if (viewMonth > 12) {
+        viewMonth = 1;
+        viewYear += 1;
+      }
+      renderMonthView(new Date());
     });
 
     // 숫자를 고치기 시작하면 묻던 창은 닫습니다.
