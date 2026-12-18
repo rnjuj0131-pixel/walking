@@ -110,6 +110,23 @@
       margin: 0;
       padding: 0;
       list-style: none;
+      border-top: 1px solid #c8c8c8;
+    }
+
+    .record-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      min-height: 52px;
+      padding: 8px 4px;
+      border-bottom: 1px solid #c8c8c8;
+    }
+
+    .record-steps {
+      font-weight: bold;
+      text-align: right;
+      white-space: nowrap;
     }
 
     .message.is-error {
@@ -275,6 +292,25 @@
       return formatNumber(DAILY_GOAL - steps) + '보 남았어요, 파이팅!';
     }
 
+    // ---------- 최근 7일 ----------
+
+    // 오늘을 포함한 7일을 최근 날짜가 위로 오게 돌려줍니다.
+    // 기록이 없는 날은 steps가 null입니다.
+    // today를 매개변수로 받아서 날짜를 바꿔 가며 검사할 수 있습니다.
+    function getRecentDays(records, today) {
+      var days = [];
+      for (var i = 0; i < 7; i++) {
+        var date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+        var key = toDateKey(date);
+        var steps = records[key];
+        days.push({
+          date: date,
+          steps: (typeof steps === 'number' && isFinite(steps)) ? steps : null
+        });
+      }
+      return days;
+    }
+
     // ---------- 휴대폰 브라우저 안의 저장 공간 ----------
 
     // 저장된 기록을 꺼냅니다. 저장 공간을 쓸 수 없으면 null을 돌려줍니다.
@@ -348,12 +384,47 @@
       confirmBox.hidden = true;
     }
 
+    var recordList = document.getElementById('record-list');
+
+    // 최근 7일 목록을 다시 그립니다.
+    function renderRecentList(today) {
+      var records = loadRecords() || {};
+      var days = getRecentDays(records, today);
+      recordList.textContent = '';
+      days.forEach(function (day) {
+        var item = document.createElement('li');
+        item.className = 'record-item';
+
+        var dateText = document.createElement('span');
+        dateText.textContent = formatKoreanDate(day.date);
+
+        var stepsText = document.createElement('span');
+        stepsText.className = 'record-steps';
+        if (day.steps !== null) {
+          stepsText.textContent = formatNumber(day.steps) + '보';
+          if (day.steps >= DAILY_GOAL) {
+            var mark = document.createElement('span');
+            mark.setAttribute('role', 'img');
+            mark.setAttribute('aria-label', '목표 달성');
+            mark.textContent = ' ✅';
+            stepsText.appendChild(mark);
+          }
+        }
+
+        item.appendChild(dateText);
+        item.appendChild(stepsText);
+        recordList.appendChild(item);
+      });
+    }
+
     function saveToday(steps) {
-      if (saveSteps(toDateKey(new Date()), steps)) {
+      var today = new Date();
+      if (saveSteps(toDateKey(today), steps)) {
         showMessage(afterSaveText(steps), false);
       } else {
         showMessage(MSG_STORAGE, true);
       }
+      renderRecentList(today);
     }
 
     form.addEventListener('submit', function (event) {
@@ -394,6 +465,7 @@
     input.addEventListener('input', hideConfirm);
 
     document.getElementById('today').textContent = formatKoreanDate(new Date());
+    renderRecentList(new Date());
 
     if (!canUseStorage()) {
       showMessage(MSG_STORAGE, true);
