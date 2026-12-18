@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>나의 걷기 수첩</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+      font-size: 18px;
+      line-height: 1.6;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    main {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 0 0 4px;
+      font-size: 28px;
+      line-height: 1.3;
+    }
+
+    .today {
+      margin: 0 0 24px;
+      font-size: 20px;
+      color: #333333;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 8px;
+      font-weight: bold;
+    }
+
+    .steps-input {
+      display: block;
+      width: 100%;
+      min-height: 56px;
+      padding: 8px 14px;
+      border: 2px solid #555555;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-size: 22px;
+      font-family: inherit;
+    }
+
+    .steps-input:focus {
+      outline: 3px solid #1d5fbf;
+      outline-offset: 2px;
+    }
+
+    .save-button {
+      display: block;
+      width: 100%;
+      min-height: 56px;
+      margin-top: 12px;
+      border: none;
+      border-radius: 10px;
+      background: #1d5fbf;
+      color: #ffffff;
+      font-size: 20px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .save-button:focus-visible {
+      outline: 3px solid #1a1a1a;
+      outline-offset: 2px;
+    }
+
+    .message {
+      min-height: 32px;
+      margin: 16px 0;
+      font-weight: bold;
+    }
+
+    .summary {
+      margin: 0 0 24px;
+      padding: 16px;
+      min-height: 64px;
+      border-radius: 10px;
+      background: #eef3fb;
+      font-size: 20px;
+    }
+
+    h2 {
+      margin: 0 0 8px;
+      font-size: 20px;
+    }
+
+    .record-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- 1. 제목 -->
+    <h1>나의 걷기 수첩</h1>
+
+    <!-- 2. 오늘 날짜 -->
+    <p class="today" id="today"></p>
+
+    <!-- 3. 걸음 수 입력칸 -->
+    <label for="steps">오늘 걸음 수</label>
+    <input
+      class="steps-input"
+      id="steps"
+      type="text"
+      inputmode="numeric"
+      autocomplete="off"
+      placeholder="예: 8,000">
+
+    <!-- 4. 저장 버튼 -->
+    <button class="save-button" id="save" type="button">저장</button>
+
+    <!-- 5. 저장 후 문구 자리 -->
+    <p class="message" id="message" aria-live="polite"></p>
+
+    <!-- 6. 이번 주 요약 자리 -->
+    <section class="summary" id="summary" aria-live="polite"></section>
+
+    <!-- 7. 최근 7일 기록 목록 자리 -->
+    <section>
+      <h2>최근 7일 기록</h2>
+      <ul class="record-list" id="record-list"></ul>
+    </section>
+  </main>
+
+  <script>
+    var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+    // 휴대폰의 현지 시간 기준으로 "12월 18일 (금)" 모양의 글자를 만듭니다.
+    function formatKoreanDate(date) {
+      return (date.getMonth() + 1) + '월 ' + date.getDate() + '일 (' + WEEKDAYS[date.getDay()] + ')';
+    }
+
+    document.getElementById('today').textContent = formatKoreanDate(new Date());
+  </script>
+</body>
+</html>
