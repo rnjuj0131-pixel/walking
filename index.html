@@ -217,6 +217,7 @@
   <script>
     var STORAGE_KEY = 'walkingNote';
     var MAX_WITHOUT_ASKING = 50000;
+    var DAILY_GOAL = 10000;
     var WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
     var MSG_EMPTY = '걸음 수를 넣어 주세요';
@@ -262,6 +263,16 @@
       }
       var steps = parseInt(text, 10);
       return { steps: steps, needsConfirm: steps > MAX_WITHOUT_ASKING };
+    }
+
+    // ---------- 저장 후 문구 ----------
+
+    // 1만 보 미만이면 "○○보 남았어요, 파이팅!", 1만 보 이상이면 "목표 달성!"
+    function afterSaveText(steps) {
+      if (steps >= DAILY_GOAL) {
+        return '목표 달성!';
+      }
+      return formatNumber(DAILY_GOAL - steps) + '보 남았어요, 파이팅!';
     }
 
     // ---------- 휴대폰 브라우저 안의 저장 공간 ----------
@@ -339,7 +350,7 @@
 
     function saveToday(steps) {
       if (saveSteps(toDateKey(new Date()), steps)) {
-        showMessage('저장했어요', false);
+        showMessage(afterSaveText(steps), false);
       } else {
         showMessage(MSG_STORAGE, true);
       }
