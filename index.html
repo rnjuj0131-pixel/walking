@@ -206,6 +206,41 @@
       color: #1d5fbf;
     }
 
+    .delete-button {
+      display: block;
+      width: 100%;
+      min-height: 52px;
+      margin-top: 12px;
+      border: 2px solid #a3001b;
+      border-radius: 10px;
+      background: #ffffff;
+      color: #a3001b;
+      font-size: 19px;
+      font-weight: bold;
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .delete-button[hidden] {
+      display: none;
+    }
+
+    .delete-button:focus-visible {
+      outline: 3px solid #1a1a1a;
+      outline-offset: 2px;
+    }
+
+    .confirm-delete {
+      border-color: #a3001b;
+      background: #fdeeee;
+    }
+
+    .confirm-yes-delete {
+      border: none;
+      background: #a3001b;
+      color: #ffffff;
+    }
+
     .confirm-button:focus-visible {
       outline: 3px solid #1a1a1a;
       outline-offset: 2px;
@@ -241,6 +276,9 @@
     <button class="save-button" id="save" type="submit">저장</button>
     </form>
 
+    <!-- 고른 날의 기록 지우기 버튼 (기록이 있는 날만 보임) -->
+    <button class="delete-button" id="delete" type="button" hidden></button>
+
     <!-- 5. 저장 후 문구 자리 -->
     <p class="message" id="message" aria-live="polite"></p>
 
@@ -249,6 +287,13 @@
       <p class="confirm-question" id="confirm-question"></p>
       <button class="confirm-button confirm-yes" id="confirm-yes" type="button">네, 저장할게요</button>
       <button class="confirm-button confirm-no" id="confirm-no" type="button">다시 입력할게요</button>
+    </div>
+
+    <!-- 기록을 지우기 전에 묻는 자리 -->
+    <div class="confirm confirm-delete" id="delete-confirm" hidden>
+      <p class="confirm-question" id="delete-question"></p>
+      <button class="confirm-button confirm-yes-delete" id="delete-yes" type="button">네, 지울게요</button>
+      <button class="confirm-button confirm-no" id="delete-no" type="button">아니요</button>
     </div>
 
     <!-- 6. 이번 주 요약 자리 -->
@@ -410,6 +455,22 @@
       }
     }
 
+    // 한 날짜의 기록을 지웁니다.
+    // 성공하면 true, 저장 공간을 쓸 수 없으면 false를 돌려줍니다.
+    function deleteSteps(dateKey) {
+      var records = loadRecords();
+      if (records === null) {
+        return false;
+      }
+      delete records[dateKey];
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
     // 저장 공간을 쓸 수 있는지 미리 확인합니다.
     function canUseStorage() {
       try {
@@ -434,6 +495,38 @@
     var pendingSteps = null;
     var pendingDate = null;
     var stepsLabel = document.getElementById('steps-label');
+    var deleteButton = document.getElementById('delete');
+    var deleteConfirm = document.getElementById('delete-confirm');
+    var deleteQuestion = document.getElementById('delete-question');
+    var deleteYes = document.getElementById('delete-yes');
+    var deleteNo = document.getElementById('delete-no');
+    var pendingDeleteDate = null;
+
+    function hideDeleteConfirm() {
+      pendingDeleteDate = null;
+      deleteConfirm.hidden = true;
+    }
+
+    // 고른 날(없으면 오늘)에 기록이 있을 때만 지우기 버튼을 보여 줍니다.
+    function renderDeleteButton(today) {
+      var date = targetDate(today);
+      var records = loadRecords() || {};
+      var steps = records[toDateKey(date)];
+      var hasRecord = typeof steps === 'number' && isFinite(steps);
+      deleteButton.textContent = formatKoreanDate(date) + ' 기록 지우기';
+      deleteButton.hidden = !hasRecord;
+      if (!hasRecord) {
+        hideDeleteConfirm();
+      }
+    }
+
+    // 날짜에 따라 바뀌는 자리를 모두 다시 그립니다.
+    function renderAll(today) {
+      renderTargetLabel(today);
+      renderDeleteButton(today);
+      renderSummary(today);
+      renderRecentList(today);
+    }
 
     // 골라 둔 지난 날짜. null이면 오늘입니다.
     var selectedDate = null;
@@ -460,11 +553,13 @@
       var today = new Date();
       selectedDate = isSameDay(date, today) ? null : date;
       hideConfirm();
+      hideDeleteConfirm();
       showMessage('', false);
       var records = loadRecords() || {};
       var steps = records[toDateKey(targetDate(today))];
       input.value = (typeof steps === 'number' && isFinite(steps)) ? formatNumber(steps) : '';
       renderTargetLabel(today);
+      renderDeleteButton(today);
       renderRecentList(today);
       input.focus();
     }
@@ -552,14 +647,13 @@
         selectedDate = null;
         input.value = '';
       }
-      renderTargetLabel(today);
-      renderSummary(today);
-      renderRecentList(today);
+      renderAll(today);
     }
 
     form.addEventListener('submit', function (event) {
       event.preventDefault();
       hideConfirm();
+      hideDeleteConfirm();
       var result = checkInput(input.value);
       if (result.error) {
         showMessage(result.error, true);
@@ -593,12 +687,46 @@
       input.select();
     });
 
+    deleteButton.addEventListener('click', function () {
+      hideConfirm();
+      showMessage('', false);
+      pendingDeleteDate = targetDate(new Date());
+      deleteQuestion.textContent = formatKoreanDate(pendingDeleteDate) + ' 기록을 지울까요?';
+      deleteConfirm.hidden = false;
+      deleteNo.focus();
+    });
+
+    deleteYes.addEventListener('click', function () {
+      var date = pendingDeleteDate;
+      hideDeleteConfirm();
+      if (date === null) {
+        return;
+      }
+      var today = new Date();
+      if (deleteSteps(toDateKey(date))) {
+        showMessage(formatKoreanDate(date) + ' 기록을 지웠어요', false);
+        // 지운 뒤에는 다시 오늘로 돌아옵니다.
+        selectedDate = null;
+        input.value = '';
+      } else {
+        showMessage(MSG_STORAGE, true);
+      }
+      renderAll(today);
+    });
+
+    deleteNo.addEventListener('click', function () {
+      hideDeleteConfirm();
+      deleteButton.focus();
+    });
+
     // 숫자를 고치기 시작하면 묻던 창은 닫습니다.
-    input.addEventListener('input', hideConfirm);
+    input.addEventListener('input', function () {
+      hideConfirm();
+      hideDeleteConfirm();
+    });
 
     document.getElementById('today').textContent = formatKoreanDate(new Date());
-    renderSummary(new Date());
-    renderRecentList(new Date());
+    renderAll(new Date());
 
     if (!canUseStorage()) {
       showMessage(MSG_STORAGE, true);
