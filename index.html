@@ -119,13 +119,40 @@
     }
 
     .record-item {
+      border-bottom: 1px solid #c8c8c8;
+    }
+
+    .record-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
+      width: 100%;
       min-height: 52px;
-      padding: 8px 4px;
-      border-bottom: 1px solid #c8c8c8;
+      padding: 8px 8px;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      background: transparent;
+      color: #1a1a1a;
+      font-size: 18px;
+      font-family: inherit;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .record-row.is-selected {
+      border-color: #1d5fbf;
+      background: #eef3fb;
+    }
+
+    .record-row:focus-visible {
+      outline: 3px solid #1a1a1a;
+      outline-offset: 2px;
+    }
+
+    .list-hint {
+      margin: 0 0 8px;
+      color: #444444;
     }
 
     .record-steps {
@@ -201,7 +228,7 @@
 
     <form id="steps-form" novalidate>
     <!-- 3. 걸음 수 입력칸 -->
-    <label for="steps">오늘 걸음 수</label>
+    <label for="steps" id="steps-label">오늘 걸음 수</label>
     <input
       class="steps-input"
       id="steps"
@@ -230,6 +257,7 @@
     <!-- 7. 최근 7일 기록 목록 자리 -->
     <section>
       <h2>최근 7일 기록</h2>
+      <p class="list-hint">날짜를 누르면 그날 걸음 수를 넣을 수 있어요.</p>
       <ul class="record-list" id="record-list"></ul>
     </section>
 
@@ -404,6 +432,42 @@
     var confirmYes = document.getElementById('confirm-yes');
     var confirmNo = document.getElementById('confirm-no');
     var pendingSteps = null;
+    var pendingDate = null;
+    var stepsLabel = document.getElementById('steps-label');
+
+    // 골라 둔 지난 날짜. null이면 오늘입니다.
+    var selectedDate = null;
+
+    function isSameDay(a, b) {
+      return toDateKey(a) === toDateKey(b);
+    }
+
+    // 걸음 수를 넣을 날짜 (골라 둔 날이 없으면 오늘)
+    function targetDate(today) {
+      return selectedDate || today;
+    }
+
+    // 입력칸 위 글자를 고른 날짜에 맞춥니다.
+    function renderTargetLabel(today) {
+      var date = targetDate(today);
+      stepsLabel.textContent = isSameDay(date, today)
+        ? '오늘 걸음 수'
+        : formatKoreanDate(date) + ' 걸음 수';
+    }
+
+    // 최근 7일 목록에서 날짜를 골랐을 때
+    function selectDate(date) {
+      var today = new Date();
+      selectedDate = isSameDay(date, today) ? null : date;
+      hideConfirm();
+      showMessage('', false);
+      var records = loadRecords() || {};
+      var steps = records[toDateKey(targetDate(today))];
+      input.value = (typeof steps === 'number' && isFinite(steps)) ? formatNumber(steps) : '';
+      renderTargetLabel(today);
+      renderRecentList(today);
+      input.focus();
+    }
 
     function showMessage(text, isError) {
       message.textContent = text;
@@ -412,6 +476,7 @@
 
     function hideConfirm() {
       pendingSteps = null;
+      pendingDate = null;
       confirmBox.hidden = true;
     }
 
@@ -435,9 +500,20 @@
       var records = loadRecords() || {};
       var days = getRecentDays(records, today);
       recordList.textContent = '';
+      var target = targetDate(today);
       days.forEach(function (day) {
         var item = document.createElement('li');
         item.className = 'record-item';
+
+        var row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'record-row';
+        var selected = isSameDay(day.date, target);
+        row.classList.toggle('is-selected', selected);
+        row.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        row.addEventListener('click', function () {
+          selectDate(day.date);
+        });
 
         var dateText = document.createElement('span');
         dateText.textContent = formatKoreanDate(day.date);
@@ -455,19 +531,28 @@
           }
         }
 
-        item.appendChild(dateText);
-        item.appendChild(stepsText);
+        row.appendChild(dateText);
+        row.appendChild(stepsText);
+        item.appendChild(row);
         recordList.appendChild(item);
       });
     }
 
-    function saveToday(steps) {
+    // 고른 날(없으면 오늘)에 걸음 수를 저장합니다.
+    function saveForDate(date, steps) {
       var today = new Date();
-      if (saveSteps(toDateKey(today), steps)) {
+      var isToday = isSameDay(date, today);
+      if (!saveSteps(toDateKey(date), steps)) {
+        showMessage(MSG_STORAGE, true);
+      } else if (isToday) {
         showMessage(afterSaveText(steps), false);
       } else {
-        showMessage(MSG_STORAGE, true);
+        showMessage(formatKoreanDate(date) + ' 기록을 저장했어요', false);
+        // 지난 날짜에 저장한 뒤에는 다시 오늘로 돌아옵니다.
+        selectedDate = null;
+        input.value = '';
       }
+      renderTargetLabel(today);
       renderSummary(today);
       renderRecentList(today);
     }
@@ -484,19 +569,21 @@
       if (result.needsConfirm) {
         showMessage('', false);
         pendingSteps = result.steps;
+        pendingDate = targetDate(new Date());
         confirmQuestion.textContent = formatNumber(result.steps) + '보가 맞나요?';
         confirmBox.hidden = false;
         confirmYes.focus();
         return;
       }
-      saveToday(result.steps);
+      saveForDate(targetDate(new Date()), result.steps);
     });
 
     confirmYes.addEventListener('click', function () {
       var steps = pendingSteps;
+      var date = pendingDate;
       hideConfirm();
-      if (steps !== null) {
-        saveToday(steps);
+      if (steps !== null && date !== null) {
+        saveForDate(date, steps);
       }
     });
 
